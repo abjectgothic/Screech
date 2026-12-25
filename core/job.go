@@ -122,7 +122,7 @@ func Load(path string) (*Source, error) {
 }
 
 func viaFFmpeg(path, codec string) ([][]float32, int, error) {
-	exe, err := exec.LookPath("ffmpeg")
+	exe, err := findFFmpeg()
 	if err != nil {
 		return nil, 0, fmt.Errorf("the audio in this video is compressed (%s). Render with uncompressed audio, or use a WAV", strings.TrimSpace(codec))
 	}
@@ -138,6 +138,21 @@ func viaFFmpeg(path, codec string) ([][]float32, int, error) {
 		return nil, 0, fmt.Errorf("couldn't decode the audio: %s", strings.TrimSpace(string(out)))
 	}
 	return readWAV(tmp)
+}
+
+// findFFmpeg looks on the PATH, then where Homebrew and MacPorts put it:
+// an app opened from the Finder on a Mac gets a PATH without those folders.
+func findFFmpeg() (string, error) {
+	exe, err := exec.LookPath("ffmpeg")
+	if err == nil {
+		return exe, nil
+	}
+	for _, p := range []string{"/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg"} {
+		if st, e := os.Stat(p); e == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+			return p, nil
+		}
+	}
+	return "", err
 }
 
 // resample is a windowed-sinc converter with exact rational timing.
